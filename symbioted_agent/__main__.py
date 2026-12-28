@@ -7,15 +7,21 @@ from . import ollama, registry, rules
 
 
 def respond(tools, state, model):
+    def ok(steps, source):
+        print("via", source)
+        return {"steps": steps, "say": "On it."}
+
     try:
-        if model:
-            try:
-                return {"steps": ollama.plan(tools, state, model), "say": "On it."}
-            except Exception as error:
-                print("Model failed, using rules:", error)
-        return {"steps": rules.plan(tools, state), "say": "On it."}
+        if not model or len(state["text"].split()) <= 6:
+            return ok(rules.plan(tools, state), "rules")
     except ValueError as error:
-        return {"steps": [], "say": str(error)}
+        if not model:
+            return {"steps": [], "say": str(error)}
+    try:
+        return ok(ollama.plan(tools, state, model), "model")
+    except Exception as error:
+        print("Model failed:", error)
+        return {"steps": [], "say": "I couldn't work that out. Try a shorter command."}
 
 
 def main():
