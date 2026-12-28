@@ -1,2 +1,3 @@
-# symbioted-agent
-AI co-op partner and safe OS control service
+# SymbioteD Agent
+
+Run: `python3 fairy.py --llm qwen3:4b`
