@@ -4,44 +4,57 @@ import json
 import socket
 import urllib.request
 
-TOOLS = {
-    "follow": "Fly beside the player.",
-    "stay": "Wait at the current spot.",
-    "gather_wood": "Fly to nearby trees and collect wood.",
-    "build_wall": "Build a small wall in front of the player. Costs 6 wood.",
-    "talk": "Only reply, without changing what you are doing.",
+TOOLS = {  # name: (description, parameters)
+    "follow": ("Fly beside the player.", []),
+    "stay": ("Wait here.", []),
+    "stop": ("Cancel the current plan.", []),
+    "move_to": ("Fly to a map position.", ["x", "z"]),
+    "mine": ("Mine the block at a position.", ["x", "y", "z"]),
+    "place": ("Place a block from your inventory.", ["x", "y", "z", "item"]),
+    "gather_wood": ("Collect wood from nearby trees.", []),
+    "build_wall": ("Build a wall in front of the player. Needs 6 planks.", []),
+    "give": ("Hand your items to the player.", []),
 }
-KEYWORDS = {"wall": "build_wall", "build": "build_wall", "wood": "gather_wood",
-            "gather": "gather_wood", "stay": "stay", "wait": "stay",
-            "follow": "follow", "come": "follow"}
-LINES = {"follow": "Coming!", "stay": "I'll wait here.", "gather_wood": "Off to find wood.",
-         "build_wall": "Building!", "talk": "Try: follow, stay, wood or wall."}
 
 
 def rules(state):
-    words = state["text"].lower()
-    tool = next((t for k, t in KEYWORDS.items() if k in words), "talk")
-    return tool, LINES[tool]
+    words = state["text"].lower().split()
+    look, spot = state.get("looking_at"), state.get("place_at")
+    for word, tool in [("stop", "stop"), ("stay", "stay"), ("follow", "follow"), ("come", "follow"),
+                       ("wall", "build_wall"), ("wood", "gather_wood"), ("give", "give")]:
+        if word in words:
+            return [{"tool": tool}], "On it."
+    for word, tool, at in [("mine", "mine", look), ("place", "place", spot), ("go", "move_to", look)]:
+        if word in words and at:
+            return [{"tool": tool, "x": at[0], "y": at[1], "z": at[2], "item": "plank"}], "On it."
+    return [], "Try: go there, mine that, place there, wood, wall, give or stop."
 
 
 def llm(state, model):
-    tools = [{"type": "function", "function": {
-        "name": name, "description": text,
-        "parameters": {"type": "object", "required": ["say"], "properties": {
-            "say": {"type": "string", "description": "A short reply, under 12 words"}}}}}
-        for name, text in TOOLS.items()]
+    tools = []
+    for name, (text, params) in TOOLS.items():
+        properties = {p: {"type": "string" if p == "item" else "integer"} for p in params}
+        tools.append({"type": "function", "function": {"name": name, "description": text,
+            "parameters": {"type": "object", "properties": properties, "required": params}}})
     body = {"model": model, "stream": False, "think": False, "tools": tools, "messages": [
-        {"role": "system", "content": "You are a cheerful fairy partner in a voxel game. "
-                                      "Call exactly one tool."},
+        {"role": "system", "content":
+            "You are a fairy partner in a voxel game. Call tools in the order to carry them out. "
+            "Positions are [x, y, z]. 'there' and 'that' mean looking_at; build at place_at."},
         {"role": "user", "content": json.dumps(state)}]}
-    request = urllib.request.Request("http://localhost:11434/api/chat",
-                                     json.dumps(body).encode(),
+    request = urllib.request.Request("http://localhost:11434/api/chat", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=60) as response:
-        call = json.load(response)["message"]["tool_calls"][0]["function"]
-    if call["name"] not in TOOLS:
-        raise ValueError("unknown tool " + call["name"])
-    return call["name"], str(call["arguments"].get("say", LINES[call["name"]]))[:80]
+        calls = json.load(response)["message"]["tool_calls"]
+    steps = []
+    for call in calls[:12]:
+        name, args = call["function"]["name"], call["function"].get("arguments") or {}
+        if name not in TOOLS or any(p not in args for p in TOOLS[name][1]):
+            raise ValueError(f"bad tool call {name} {args}")
+        step = {"tool": name}
+        for p in TOOLS[name][1]:
+            step[p] = str(args[p]) if p == "item" else int(args[p])
+        steps.append(step)
+    return steps, "On it."
 
 
 def main():
@@ -55,12 +68,12 @@ def main():
         packet, address = sock.recvfrom(4096)
         state = json.loads(packet)
         try:
-            tool, say = llm(state, model) if model else rules(state)
+            steps, say = llm(state, model) if model else rules(state)
         except Exception as error:  # model missing, slow or confused
             print("Model failed, using rules:", error)
-            tool, say = rules(state)
-        print(repr(state["text"]), "->", tool)
-        sock.sendto(json.dumps({"tool": tool, "say": say}).encode(), address)
+            steps, say = rules(state)
+        print(repr(state["text"]), "->", steps)
+        sock.sendto(json.dumps({"steps": steps, "say": say}).encode(), address)
 
 
 if __name__ == "__main__":
