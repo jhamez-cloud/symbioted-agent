@@ -5,7 +5,7 @@ import urllib.request
 from .registry import validate_plan
 
 PROMPT = ("You are a fairy partner in a voxel game. Call tools in the order to carry them out. "
-          "Positions are [x, y, z]. 'there' and 'that' mean looking_at; build at place_at.")
+          "Positions are [x, y, z]. 'there' and 'that' mean looking_at; build at place_at. 'nearby' lists materials in range with their distance; use only those, or what is in inventory. Planks are crafted from wood.")
 
 
 def plan(registry, state, model):
