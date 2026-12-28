@@ -16,6 +16,7 @@ class Tool:
 
     def validate(self, args):
         """Return a clean step, or raise ValueError. Never guess missing values."""
+        args = {**self.defaults, **args}
         if set(args) != set(self.params):
             raise ValueError(f"{self.name} needs {sorted(self.params)}, got {sorted(args)}")
         step = {"tool": self.name, **{k: args[k] if kind is list else kind(args[k])
