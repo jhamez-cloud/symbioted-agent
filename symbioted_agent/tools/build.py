@@ -32,4 +32,5 @@ def expand(a):
 TOOL = Tool("build", "Build a template (house, tower, wall, bridge, stairs) or a saved blueprint.",
             ("build", "construct"),
             {"name": str, "width": int, "height": int, "length": int, "item": str},
+            defaults={"length": 4},
             parse=parse, expand=expand)
