@@ -12,6 +12,8 @@ def plan(registry, state):
         if tool is None:
             raise ValueError(f"I don't understand '{part.strip()}'")
         args = dict(tool.defaults)
+        if tool.parse:
+            args.update(tool.parse(part))
         if tool.target:
             at = state.get(tool.target)
             if not at:
