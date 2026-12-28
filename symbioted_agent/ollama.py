@@ -9,10 +9,12 @@ PROMPT = ("You are a fairy partner in a voxel game. Call tools in the order to c
 
 
 def plan(registry, state, model):
-    body = {"model": model, "stream": False, "think": False,
+    body = {
+            "model": model, "stream": False, "think": False,
             "tools": [t.schema() for t in registry.values()],
             "messages": [{"role": "system", "content": PROMPT},
-                         {"role": "user", "content": json.dumps(state)}]}
+                         {"role": "user", "content": json.dumps(state)}],
+            "keep_alive": "30m",}
     request = urllib.request.Request("http://localhost:11434/api/chat", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=60) as response:
